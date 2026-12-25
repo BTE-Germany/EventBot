@@ -6,14 +6,13 @@ const prisma = require("./utils/prisma.js");
 const api = require("./api/api.js");
 const { isPlotMode } = require("./utils/mode.js");
 
-// discord.js parses the SHARDS env variable as JSON and crashes on plain values like "auto".
-// The bot runs as a single process, so ignore an unparsable value.
-if (process.env.SHARDS !== undefined) {
-  try {
-    JSON.parse(process.env.SHARDS);
-  } catch {
-    console.warn(`Ungültige SHARDS-Variable "${process.env.SHARDS}" wird ignoriert.`);
-    delete process.env.SHARDS;
+// discord.js reads SHARDS / SHARD_COUNT from the environment (meant for its ShardingManager).
+// Values set by the host (e.g. SHARDS=auto) crash the bot or make Discord close the
+// connection with "Invalid shard". The bot always runs as a single process, so ignore them.
+for (const name of ["SHARDS", "SHARD_COUNT"]) {
+  if (process.env[name] !== undefined) {
+    console.warn(`Umgebungsvariable ${name}="${process.env[name]}" wird ignoriert.`);
+    delete process.env[name];
   }
 }
 
