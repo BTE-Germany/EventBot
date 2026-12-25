@@ -13,6 +13,7 @@ const {
 } = require("../utils/points.js");
 
 module.exports = {
+  modes: ["classic"],
   command: {
     name: "correct",
     description: "Korrigiert nachträglich die Bewertung eines Builds.",

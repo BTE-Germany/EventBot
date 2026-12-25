@@ -1,4 +1,5 @@
 const { ModalBuilder, TextInputBuilder, ActionRowBuilder } = require('@discordjs/builders');
+const { isPlotMode } = require('../utils/mode.js');
 
 module.exports = {
     button: {
@@ -29,18 +30,21 @@ module.exports = {
 
         // Reference type and link are already required on submission,
         // so this only collects free-form notes for the judges
+        const plot = isPlotMode();
         const input = new TextInputBuilder()
             .setCustomId('extra_info')
-            .setLabel('Informationen für die Judges')
-            .setPlaceholder('z. B. besondere Details, Innenausbau, genutzte Quellen …')
-            .setRequired(true)
+            .setLabel(plot ? 'Anmerkung für das Plotteam' : 'Informationen für die Judges')
+            .setPlaceholder(plot
+                ? 'z. B. was du verbessert hast'
+                : 'z. B. besondere Details, Innenausbau, genutzte Quellen …')
+            .setRequired(!plot)
             .setMaxLength(1000)
             .setStyle(2);
         if (build.extra_info) input.setValue(build.extra_info);
 
         const modal = new ModalBuilder()
             .setCustomId(interaction.customId)
-            .setTitle('Zusätzliche Informationen')
+            .setTitle(plot && build.status === 'REJECTED' ? 'Verbesserung melden' : 'Zusätzliche Informationen')
             .addComponents(new ActionRowBuilder().addComponents(input));
 
         await interaction.showModal(modal);

@@ -1,3 +1,5 @@
+const { isCounted } = require("./mode.js");
+
 // A builder's points are the sum of their fully judged builds. Recalculating
 // instead of adding/subtracting deltas keeps points correct after
 // judging, corrections and deletions, even if one of those failed halfway.
@@ -9,7 +11,7 @@ async function recalculateUserPoints(prisma, builderId) {
     where: { builder_id: BigInt(builderId) },
   });
   const points = builds
-    .filter((b) => b.judges.length >= 2)
+    .filter(isCounted)
     .reduce((sum, b) => sum + (b.base_points || 0) + (b.A || 0) + (b.B || 0), 0);
 
   await prisma.user.updateMany({

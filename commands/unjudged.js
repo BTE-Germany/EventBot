@@ -1,5 +1,6 @@
 require("dotenv").config();
 const { isJudge, denyJudge } = require("../utils/permissions.js");
+const { FILTERS, statusText } = require("../utils/autocomplete.js");
 
 const MAX_LENGTH = 2000;
 
@@ -15,8 +16,8 @@ module.exports = {
     if (!isJudge(interaction)) return denyJudge(interaction);
 
     const builds = await prisma.$queryRaw`
-      SELECT id, judge_msg, cardinality(judges)::int AS judge_count FROM "Build"
-      WHERE cardinality(judges) < 2
+      SELECT id, judge_msg, cardinality(judges)::int AS judge_count, status, base_points FROM "Build"
+      WHERE true ${FILTERS.unfinished}
       ORDER BY id ASC`;
 
     if (builds.length === 0) {
@@ -29,8 +30,8 @@ module.exports = {
     const header = `Folgende Builds wurden noch nicht vollständig bewertet (${builds.length}):\n`;
     const lines = builds.map((b) =>
       b.judge_msg
-        ? `[#${b.id}](https://discord.com/channels/${process.env.GUILD_ID}/${process.env.JUDGE_CHANNEL}/${b.judge_msg}) (${b.judge_count}/2)`
-        : `#${b.id} (${b.judge_count}/2)`
+        ? `[#${b.id}](https://discord.com/channels/${process.env.GUILD_ID}/${process.env.JUDGE_CHANNEL}/${b.judge_msg}) (${statusText(b)})`
+        : `#${b.id} (${statusText(b)})`
     );
 
     let content = header;

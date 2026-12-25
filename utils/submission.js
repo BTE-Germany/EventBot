@@ -15,8 +15,9 @@ async function createSubmission({
   prisma,
   dbUser,
   location,
-  referenceType,
-  referenceLink,
+  referenceType = null,
+  referenceLink = null,
+  extraInfo = null,
   attachments,
 }) {
   const builderId = dbUser.id.toString();
@@ -36,6 +37,7 @@ async function createSubmission({
       location,
       reference_type: referenceType,
       reference_link: referenceLink,
+      extra_info: extraInfo || null,
       images,
       judges: [],
     },
@@ -74,18 +76,40 @@ async function createSubmission({
     buildId: build.id,
     userId: builderId,
     actor: dbUser.minecraft_id,
-    details: `Referenz: ${referenceType}`,
+    details: referenceType ? `Referenz: ${referenceType}` : null,
   });
 
   console.log(
     new Date().toLocaleString(),
-    `Neuer Build #${build.id} eingereicht von ${dbUser.minecraft_id} (Referenz: ${referenceType}, Link: ${referenceLink})`
+    `Neuer Build #${build.id} eingereicht von ${dbUser.minecraft_id}` +
+      (referenceType ? ` (Referenz: ${referenceType}, Link: ${referenceLink})` : "")
   );
 
   return { build, allUploaded };
 }
 
+// Plot mode has a single build team and no /register: members are added on their
+// first submission, with their Discord name in place of the Minecraft name
+async function getOrCreatePlotUser(prisma, discordUser) {
+  const id = BigInt(discordUser.id);
+  const existing = await prisma.user.findUnique({ where: { id } });
+  if (existing) return existing;
+
+  const name = discordUser.globalName || discordUser.username;
+  try {
+    return await prisma.user.create({ data: { id, minecraft_id: name } });
+  } catch {
+    // Name already taken (minecraft_id is unique) or created concurrently
+    return prisma.user.upsert({
+      where: { id },
+      update: {},
+      create: { id, minecraft_id: `${name} (${discordUser.id})` },
+    });
+  }
+}
+
 module.exports = {
   MAX_IMAGES,
   createSubmission,
+  getOrCreatePlotUser,
 };

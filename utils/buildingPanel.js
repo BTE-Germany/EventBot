@@ -1,6 +1,81 @@
 require("dotenv").config();
+const { STATUS, isPlotMode, buildState } = require("./mode.js");
+
+const pointsLabel = (points) => `${points} ${points === 1 ? "Punkt" : "Punkte"}`;
+
+// Plot mode: open -> accepted (1–3 points) or improvement required, with an optional note
+function plotFields(build, isJudgeView) {
+  const fields = [];
+  const reviews = (Array.isArray(build.judge_details) ? build.judge_details : []).filter(
+    (d) => d.verdict
+  );
+  const last = reviews[reviews.length - 1];
+  const note = build.review_note ? `\n💬 **Anmerkung**: ${build.review_note}` : "";
+  const by = isJudgeView && build.judges[0] ? `\n⚖️ Geprüft von <@${build.judges[0]}>` : "";
+
+  if (build.status === STATUS.APPROVED) {
+    fields.push({
+      name: "✅ Angenommen",
+      value: `🏆 **${pointsLabel(build.base_points)}**${note}${by}`.slice(0, 1024),
+    });
+  } else if (build.status === STATUS.REJECTED) {
+    fields.push({
+      name: "🔧 Verbesserung gefordert",
+      value: (
+        `Bitte überarbeite deinen Build und melde die Verbesserung über den Button „Verbesserung melden“.${note}${by}`
+      ).slice(0, 1024),
+    });
+  } else {
+    const improved = last && last.verdict === STATUS.REJECTED;
+    const waiting = improved
+      ? "🔁 **Verbesserung gemeldet**, wartet auf erneute Prüfung"
+      : "⏳ **Wartet auf Prüfung** durch das Plotteam";
+    fields.push({
+      name: "📋 Status",
+      value: waiting + (isJudgeView ? "\n*Prüfe dieses Build mit `/review`.*" : ""),
+    });
+    if (improved && last.note) {
+      fields.push({ name: "💬 Letzte Anmerkung", value: last.note.slice(0, 1024) });
+    }
+  }
+
+  // The builder's note is part of the submission, so everyone sees it
+  if (build.extra_info) {
+    fields.push({ name: "📝 Anmerkung des Builders", value: build.extra_info.slice(0, 1024) });
+  }
+
+  if (isJudgeView && reviews.length > 1) {
+    fields.push({
+      name: "🗂️ Verlauf",
+      value: reviews
+        .slice(-5)
+        .map((r) =>
+          `• <@${r.judge_id}>: ${r.verdict === STATUS.APPROVED ? `✅ ${pointsLabel(r.points)}` : "🔧 Verbesserung"}`
+        )
+        .join("\n"),
+    });
+  }
+  return fields;
+}
+
+function plotColor(build) {
+  if (build.status === STATUS.APPROVED) return 7119627; // Grün
+  if (build.status === STATUS.REJECTED) return 15548997; // Rot
+  return 16761344; // Gelb
+}
 
 function generateBuildingEmbeds(build, user, isJudgeView = false) {
+  if (isPlotMode()) {
+    return withImages(build, {
+      title: `${isJudgeView ? "⚖️ " : ""}Build #${build.id}`,
+      description: `📍 **Koordinaten**: ${build.location}`,
+      url: "https://bte-germany.de",
+      color: plotColor(build),
+      author: { name: `${user ? user.minecraft_id : "Builder"}` },
+      fields: plotFields(build, isJudgeView),
+    });
+  }
+
   const judgeCount = build.judges ? build.judges.length : 0;
   const isCompleted = judgeCount >= 2;
   const isInProgress = judgeCount === 1;
@@ -141,6 +216,10 @@ function generateBuildingEmbeds(build, user, isJudgeView = false) {
     fields: fields,
   };
 
+  return withImages(build, primaryEmbed);
+}
+
+function withImages(build, primaryEmbed) {
   const embeds = [primaryEmbed];
 
   // Embeds sharing the same url are shown as one gallery (max. 4 images)
@@ -159,6 +238,22 @@ function generateBuildingEmbeds(build, user, isJudgeView = false) {
 }
 
 function submissionComponents(buildId) {
+  if (isPlotMode()) {
+    return [
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 2,
+            label: "Verbesserung melden / Anmerkung",
+            custom_id: `info_${buildId}`,
+            emoji: "🔁",
+          },
+        ],
+      },
+    ];
+  }
   return [
     {
       type: 1,
@@ -176,7 +271,7 @@ function submissionComponents(buildId) {
 }
 
 function judgePanelContent(build) {
-  return build.judges.length < 2 ? `<@&${process.env.PING_ROLE}>` : " ";
+  return buildState(build) === "done" ? " " : `<@&${process.env.PING_ROLE}>`;
 }
 
 async function refreshBuildingPanel(client, prisma, buildId) {

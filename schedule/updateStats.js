@@ -1,4 +1,5 @@
 const axios = require("axios");
+const { isCounted } = require("../utils/mode.js");
 require("dotenv").config();
 
 // Sends the current stats to WEBHOOK_URL (if configured)
@@ -14,9 +15,9 @@ module.exports = {
     });
     const builds = await prisma.build.findMany();
     const completedBuilds = builds
-      .filter((build) => build.judges.length >= 2)
+      .filter(isCounted)
       // Judge-internal data is not part of the public stats
-      .map(({ judge_details, extra_info, ...build }) => build);
+      .map(({ judge_details, extra_info, review_note, ...build }) => build);
 
     const statsObject = {
       users,

@@ -1,6 +1,7 @@
 require("dotenv").config();
 const { getRankedUsers } = require("./leaderboard.js");
 const { buildTotal, categoryName } = require("./points.js");
+const { isPlotMode, buildState, MAX_BUILD_POINTS } = require("./mode.js");
 
 const TIME_ZONE = "Europe/Berlin";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -164,9 +165,11 @@ async function collectStats(client, prisma) {
   const usersById = new Map(users.map((u) => [u.id.toString(), u]));
   const now = Date.now();
 
-  const completed = builds.filter((b) => b.judges.length >= 2);
-  const inReview = builds.filter((b) => b.judges.length === 1);
-  const open = builds.filter((b) => b.judges.length === 0);
+  const completed = builds.filter((b) => buildState(b) === "done");
+  const inReview = builds.filter((b) => buildState(b) === "review");
+  const open = builds.filter((b) => buildState(b) === "open");
+  // Plot mode only: waiting for the builder to improve them
+  const rejected = builds.filter((b) => buildState(b) === "rejected");
   const waiting = [...open, ...inReview].sort((a, b) => a.created_timestamp - b.created_timestamp);
 
   const todayKey = berlinDateKey(now);
@@ -181,11 +184,12 @@ async function collectStats(client, prisma) {
     if (perDay.has(key)) perDay.set(key, perDay.get(key) + 1);
   }
 
-  // Score bins of 2 points: 0–2, 2–4, …, 16–18
-  const bins = Array.from({ length: 9 }, (_, i) => ({ from: i * 2, to: i * 2 + 2, value: 0 }));
-  for (const b of completed) {
-    const index = Math.min(8, Math.floor(buildTotal(b) / 2));
-    bins[index].value++;
+  // Classic: score bins of 2 points (0–2, …, 16–18). Plot: one bin per score (1, 2, 3).
+  const bins = isPlotMode()
+    ? [1, 2, 3].map((p) => ({ label: String(p), value: completed.filter((b) => b.base_points === p).length }))
+    : Array.from({ length: 9 }, (_, i) => ({ label: `${i * 2}–${i * 2 + 2}`, value: 0 }));
+  if (!isPlotMode()) {
+    for (const b of completed) bins[Math.min(8, Math.floor(buildTotal(b) / 2))].value++;
   }
 
   const referenceTypes = new Map();
@@ -222,6 +226,7 @@ async function collectStats(client, prisma) {
     rankedUsers,
     completed,
     inReview,
+    rejected,
     open,
     oldestWaiting: waiting[0] || null,
     perDay: days.map((d) => ({ key: d, value: perDay.get(d) })),
@@ -248,6 +253,12 @@ async function collectStats(client, prisma) {
 // ---------- page ----------
 
 function statusLabel(build) {
+  if (isPlotMode()) {
+    const state = buildState(build);
+    if (state === "done") return `<span class="badge done">✓ Angenommen</span>`;
+    if (state === "rejected") return `<span class="badge review">✎ Verbesserung gefordert</span>`;
+    return `<span class="badge open">○ Offen</span>`;
+  }
   if (build.judges.length >= 2) return `<span class="badge done">✓ Abgeschlossen</span>`;
   if (build.judges.length === 1) return `<span class="badge review">◐ In Bewertung (1/2)</span>`;
   return `<span class="badge open">○ Offen (0/2)</span>`;
@@ -259,6 +270,7 @@ const ACTIVITY_TYPES = {
   BUILD_CREATED: { label: "Einreichung", group: "builds" },
   JUDGED: { label: "Bewertung", group: "judging" },
   CORRECTED: { label: "Korrektur", group: "judging" },
+  IMPROVED: { label: "Verbesserung", group: "builds" },
   DELETED: { label: "Löschung", group: "builds" },
   DATABASE_CLEARED: { label: "Datenbank geleert", group: "builds" },
 };
@@ -276,6 +288,8 @@ function activityText(a, builder) {
       return `${build}${of} wurde von ${who} bewertet`;
     case "CORRECTED":
       return `${build}${of} wurde von ${who} korrigiert`;
+    case "IMPROVED":
+      return `${who} hat eine Verbesserung für ${build} gemeldet`;
     case "DELETED":
       return `${build}${of} wurde von ${who} gelöscht`;
     case "DATABASE_CLEARED":
@@ -299,14 +313,18 @@ function renderStatsPage(s) {
   const tiles = [
     ["Registrierte Builder", formatNumber(registered), banned ? `${banned} gesperrt` : ""],
     ["Builds eingereicht", formatNumber(s.builds.length), `${formatNumber(s.completed.length)} abgeschlossen`],
-    ["Warten auf Judges", formatNumber(s.open.length + s.inReview.length), `${s.open.length} offen · ${s.inReview.length} bei 1/2`],
+    isPlotMode()
+      ? ["Warten auf Plotteam", formatNumber(s.open.length), `${s.rejected.length} mit geforderter Verbesserung`]
+      : ["Warten auf Judges", formatNumber(s.open.length + s.inReview.length), `${s.open.length} offen · ${s.inReview.length} bei 1/2`],
     [
       "Längste Wartezeit",
       s.oldestWaiting ? formatDuration(s.now - s.oldestWaiting.created_timestamp.getTime()) : "–",
       s.oldestWaiting ? `Build #${s.oldestWaiting.id}` : "Alles bewertet",
     ],
-    ["Punkte gesamt", formatNumber(totalPoints), `Ø ${formatNumber(avgScore.toFixed(1))} / 18 pro Build`],
-    ["Kategorien", `${buildings} / ${s.completed.length - buildings}`, "Gebäude / Infrastruktur"],
+    ["Punkte gesamt", formatNumber(totalPoints), `Ø ${formatNumber(avgScore.toFixed(1))} / ${MAX_BUILD_POINTS} pro Build`],
+    isPlotMode()
+      ? ["Angenommen", formatNumber(s.completed.length), `${s.rejected.length} Verbesserung gefordert`]
+      : ["Kategorien", `${buildings} / ${s.completed.length - buildings}`, "Gebäude / Infrastruktur"],
   ];
 
   const perDayItems = s.perDay.map((d) => {
@@ -324,8 +342,8 @@ function renderStatsPage(s) {
       `#${b.id}`,
       builderName(b),
       statusLabel(b),
-      b.judges.length >= 2 ? `<span class="num">${formatNumber(buildTotal(b))}</span>` : "–",
-      b.judges.length >= 1 ? esc(categoryName(b.base_points)) : "–",
+      buildState(b) === "done" ? `<span class="num">${formatNumber(buildTotal(b))}</span>` : "–",
+      ...(isPlotMode() ? [] : [b.judges.length >= 1 ? esc(categoryName(b.base_points)) : "–"]),
       `<span class="nowrap">${esc(formatShortTime(b.created_timestamp.getTime()))}</span>`,
     ]);
 
@@ -515,14 +533,14 @@ ${tiles
   </div>
   <div class="card">
     <h2>Punkteverteilung</h2>
-    <p class="subtitle">Abgeschlossene Builds nach Gesamtpunkten (von 18)</p>
+    <p class="subtitle">${isPlotMode() ? "Angenommene Builds nach Punkten (1–3)" : "Abgeschlossene Builds nach Gesamtpunkten (von 18)"}</p>
     ${
       s.completed.length
         ? columnChart(
             s.bins.map((b) => ({
-              label: `${b.from}–${b.to}`,
+              label: b.label,
               value: b.value,
-              tooltip: `${b.from}–${b.to} Punkte: ${b.value} Builds`,
+              tooltip: `${b.label} Punkte: ${b.value} Builds`,
             }))
           )
         : `<p class="empty">Noch keine abgeschlossenen Builds.</p>`
@@ -537,20 +555,24 @@ ${tiles
   </div>
   <div class="stack">
     <div class="card">
-      <h2>Judges</h2>
+      <h2>${isPlotMode() ? "Plotteam" : "Judges"}</h2>
       ${judgeRows.length ? `<div class="table-wrap">${dataTable(["Judge", "Bewertet", "Korrigiert"], judgeRows)}</div>` : `<p class="empty">Noch keine Bewertungen.</p>`}
     </div>
-    <div class="card">
+    ${
+      isPlotMode()
+        ? ""
+        : `<div class="card">
       <h2>Genutzte Referenzen</h2>
       <p class="subtitle">Alle eingereichten Builds</p>
       ${s.referenceTypes.length ? barChart(s.referenceTypes) : `<p class="empty">Noch keine Builds.</p>`}
-    </div>
+    </div>`
+    }
   </div>
 </section>
 
 <section class="card" style="margin-bottom:16px">
   <h2>Neueste Builds</h2>
-  ${recentRows.length ? `<div class="table-wrap">${dataTable(["Build", "Builder", "Status", "Punkte", "Kategorie", "Eingereicht"], recentRows)}</div>` : `<p class="empty">Noch keine Builds.</p>`}
+  ${recentRows.length ? `<div class="table-wrap">${dataTable(["Build", "Builder", "Status", "Punkte", ...(isPlotMode() ? [] : ["Kategorie"]), "Eingereicht"], recentRows)}</div>` : `<p class="empty">Noch keine Builds.</p>`}
 </section>
 
 <section class="card">

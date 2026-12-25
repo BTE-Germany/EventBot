@@ -3,6 +3,7 @@ const { isImage } = require("../utils/storage.js");
 const { createSubmission } = require("../utils/submission.js");
 
 module.exports = {
+  modes: ["classic"],
   command: {
     name: "submit",
     description: "Reiche einen neuen Build mit Quellenangabe ein.",

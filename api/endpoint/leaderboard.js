@@ -11,7 +11,7 @@ module.exports = {
     const users = await getRankedUsers(prisma);
     // Judge-internal data (scores per judge, correction reasons, builder notes) stays private
     const builds = (await prisma.build.findMany()).map(
-      ({ judge_details, extra_info, ...build }) => build
+      ({ judge_details, extra_info, review_note, ...build }) => build
     );
 
     reply.send({

@@ -1,8 +1,32 @@
 require("dotenv").config();
-const { getRankedUsers } = require("../utils/leaderboard.js");
+const { getRankedUsers, getPlotSummary, formatPlotSummary } = require("../utils/leaderboard.js");
 const { buildTotal } = require("../utils/points.js");
+const { isPlotMode } = require("../utils/mode.js");
+
+async function generatePlotStatsData(prisma) {
+  const summary = await getPlotSummary(prisma);
+  const users = await getRankedUsers(prisma);
+  const topUsers = users
+    .slice(0, 10)
+    .map((u, i) => `${i + 1}. \`${u.minecraft_id}\` – ${u.points} Pkt`)
+    .join("\n");
+
+  const embed = {
+    title: "📊 Punktestand des Teams",
+    description: formatPlotSummary(summary),
+    color: 5793266,
+    fields: topUsers ? [{ name: "👷 Beiträge", value: topUsers }] : [],
+    footer: {
+      text: `Zuletzt aktualisiert: ${new Date().toLocaleString("de-DE")} • BTE Germany`,
+    },
+    thumbnail: process.env.EVENT_IMG ? { url: process.env.EVENT_IMG } : undefined,
+  };
+  return { embed, chartUrl: null, stats: { totalUsers: users.length, totalBuilds: summary.total } };
+}
 
 async function generateStatsData(prisma) {
+  if (isPlotMode()) return generatePlotStatsData(prisma);
+
   const users = await getRankedUsers(prisma);
   const registeredUsers = await prisma.user.count({ where: { banned: false } });
 

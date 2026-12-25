@@ -31,6 +31,7 @@ function judgePanelLink(build) {
 }
 
 module.exports = {
+  modes: ["classic"],
   command: {
     name: "judge",
     description: "Bewerte ein Build!",

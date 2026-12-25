@@ -4,6 +4,7 @@ const discord = require("discord.js");
 require("dotenv").config();
 const prisma = require("./utils/prisma.js");
 const api = require("./api/api.js");
+const { isPlotMode } = require("./utils/mode.js");
 
 const client = new discord.Client({
   intents: [
@@ -45,6 +46,8 @@ client.once(discord.Events.ClientReady, async () => {
     `ALTER TABLE "Build" ADD COLUMN IF NOT EXISTS "reference_link" TEXT;`,
     `ALTER TABLE "Build" ADD COLUMN IF NOT EXISTS "judge_details" JSONB;`,
     `ALTER TABLE "Build" ADD COLUMN IF NOT EXISTS "extra_info" TEXT;`,
+    `ALTER TABLE "Build" ADD COLUMN IF NOT EXISTS "status" TEXT;`,
+    `ALTER TABLE "Build" ADD COLUMN IF NOT EXISTS "review_note" TEXT;`,
     // Omitted list columns are stored as NULL, which breaks `judges = '{}'` and cardinality() checks
     `ALTER TABLE "Build" ALTER COLUMN "judges" SET DEFAULT '{}';`,
     `ALTER TABLE "Build" ALTER COLUMN "images" SET DEFAULT '{}';`,
@@ -66,7 +69,12 @@ client.once(discord.Events.ClientReady, async () => {
     );
   }
 
-  for (const { data } of loadModules("commands")) commands.push(data);
+  // Commands may be limited to one mode, e.g. modes: ["plot"]
+  const mode = isPlotMode() ? "plot" : "classic";
+  console.log(new Date().toLocaleString(), `Event-Modus: ${mode}`);
+  for (const { data } of loadModules("commands")) {
+    if (!data.modes || data.modes.includes(mode)) commands.push(data);
+  }
   // Bulk overwrite, so removed commands also disappear from Discord
   try {
     await client.application.commands.set(commands.map((c) => c.command));

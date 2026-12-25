@@ -26,6 +26,9 @@ model Build {
   reference_link    String?
   judge_details     Json?
   extra_info        String?
+  // Plot mode only: APPROVED, REJECTED (improvement required) or null (waiting for review)
+  status            String?
+  review_note       String?
   builder_id        BigInt   @db.BigInt
   judges            String[]
   images            String[]
