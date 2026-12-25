@@ -6,6 +6,17 @@ const prisma = require("./utils/prisma.js");
 const api = require("./api/api.js");
 const { isPlotMode } = require("./utils/mode.js");
 
+// discord.js parses the SHARDS env variable as JSON and crashes on plain values like "auto".
+// The bot runs as a single process, so ignore an unparsable value.
+if (process.env.SHARDS !== undefined) {
+  try {
+    JSON.parse(process.env.SHARDS);
+  } catch {
+    console.warn(`Ungültige SHARDS-Variable "${process.env.SHARDS}" wird ignoriert.`);
+    delete process.env.SHARDS;
+  }
+}
+
 const client = new discord.Client({
   intents: [
     discord.GatewayIntentBits.Guilds,
