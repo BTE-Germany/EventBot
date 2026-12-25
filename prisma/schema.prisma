@@ -30,8 +30,8 @@ model Build {
   status            String?
   review_note       String?
   builder_id        BigInt   @db.BigInt
-  judges            String[]
-  images            String[]
+  judges            String[] @default([])
+  images            String[] @default([])
   created_timestamp DateTime @default(now()) @db.Timestamptz(1)
 }
 
