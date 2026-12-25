@@ -87,10 +87,21 @@ client.once(discord.Events.ClientReady, async () => {
   }
   // Bulk overwrite, so removed commands also disappear from Discord
   try {
-    await client.application.commands.set(commands.map((c) => c.command));
+    // With GUILD_ID the commands only exist on that server, so a bot that is also on
+    // other servers doesn't offer /submit there (and global commands are removed)
+    const guild = process.env.GUILD_ID
+      ? await client.guilds.fetch(process.env.GUILD_ID).catch(() => null)
+      : null;
+    if (guild) {
+      await guild.commands.set(commands.map((c) => c.command));
+      await client.application.commands.set([]);
+    } else {
+      if (process.env.GUILD_ID) console.warn(`Server ${process.env.GUILD_ID} nicht gefunden, Commands werden global registriert.`);
+      await client.application.commands.set(commands.map((c) => c.command));
+    }
     console.log(
       new Date().toLocaleString(),
-      `Commands registriert: ${commands.map((c) => `/${c.command.name}`).join(", ")}`
+      `Commands registriert${guild ? ` auf ${guild.name}` : " (global)"}: ${commands.map((c) => `/${c.command.name}`).join(", ")}`
     );
   } catch (err) {
     console.error("Fehler beim Registrieren der Commands:", err);
