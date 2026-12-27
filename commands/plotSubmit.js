@@ -1,5 +1,5 @@
 const { isImage } = require("../utils/storage.js");
-const { createSubmission, getOrCreatePlotUser } = require("../utils/submission.js");
+const { createSubmission } = require("../utils/submission.js");
 
 // /submit for plot mode: coordinates, screenshots and an optional note, no reference required
 module.exports = {
@@ -42,6 +42,19 @@ module.exports = {
     ],
   },
   run: async (client, interaction, prisma) => {
+    const dbUser = await prisma.user.findUnique({
+      where: { id: BigInt(interaction.user.id) },
+    });
+    if (!dbUser) {
+      return interaction.reply({
+        content: "Du bist noch nicht registriert! Bitte registriere dich zuerst mit `/register`.",
+        ephemeral: true,
+      });
+    }
+    if (dbUser.banned) {
+      return interaction.reply({ content: "Du bist vom Event ausgeschlossen.", ephemeral: true });
+    }
+
     const attachments = ["bild1", "bild2", "bild3"]
       .map((name) => interaction.options.getAttachment(name))
       .filter(Boolean);
@@ -53,11 +66,6 @@ module.exports = {
     }
 
     await interaction.deferReply({ ephemeral: true });
-
-    const dbUser = await getOrCreatePlotUser(prisma, interaction.user);
-    if (dbUser.banned) {
-      return interaction.editReply({ content: "Du bist vom Event ausgeschlossen." });
-    }
 
     const { build } = await createSubmission({
       client,

@@ -21,12 +21,12 @@ The port 6969 will be exposed for access to the built-in API. If you do not want
 
 Set `EVENT_MODE=plot` for an event with a single build team that is checked by the plot team (the role in `PING_ROLE`):
 
-- **Submitting:** `/submit` takes coordinates, up to 3 screenshots and an optional note. A message in the submission channel works too: coordinates in the first line, an optional note below, at least one image. No `/register` is needed, builders are added on their first submission under their Discord name.
+- **Submitting:** `/submit` takes coordinates, up to 3 screenshots and an optional note. A message in the submission channel works too: coordinates in the first line, an optional note below, at least one image. Like in the classic mode, builders register with `/register` (Minecraft name) first.
 - **Reviewing:** `/review id ergebnis [anmerkung]`. *Ja* accepts the build with 1, 2 or 3 points, *Nein* asks for an improvement (a note is required then; the builder gets it by DM and on the build). Reviewing a build again overwrites the previous result, so `/review` also corrects mistakes.
 - **Improvements:** the builder clicks *Verbesserung melden* under the build. It goes back to "waiting for review" and the plot team is pinged in the judge channel.
 - **Points:** the team total (sum of all accepted builds) is shown on the leaderboard message, in `/stats` and on the status page, together with each member's contribution.
 
-`/judge`, `/correct` and `/register` are not available in this mode, `/review` is not available in the classic mode. Remember to allow the plot team role to use `/review` under *Server Settings > Integrations*.
+`/judge` and `/correct` are not available in this mode, `/review` is not available in the classic mode. Remember to allow the plot team role to use `/review` under *Server Settings > Integrations*.
 
 # Status page
 

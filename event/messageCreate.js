@@ -1,7 +1,7 @@
 require("dotenv").config();
 const prisma = require("../utils/prisma.js");
 const { isImage } = require("../utils/storage.js");
-const { createSubmission, getOrCreatePlotUser, MAX_IMAGES } = require("../utils/submission.js");
+const { createSubmission, MAX_IMAGES } = require("../utils/submission.js");
 const { isPlotMode } = require("../utils/mode.js");
 
 // Shows a short-lived hint and removes the user's message along with it
@@ -14,8 +14,7 @@ async function rejectMessage(message, content, delay) {
 }
 
 // Plot mode: first line = coordinates, further lines = note for the plot team
-async function submitPlotMessage(message) {
-  const dbUser = await getOrCreatePlotUser(prisma, message.author);
+async function submitPlotMessage(message, dbUser) {
   if (dbUser.banned) {
     return rejectMessage(message, "Du bist vom Event ausgeschlossen.", 5000);
   }
@@ -50,8 +49,6 @@ module.exports = {
   async execute(message) {
     if (message.author.bot) return;
     if (message.channel.id !== process.env.SUBMISSION_CHANNEL) return;
-    if (isPlotMode()) return submitPlotMessage(message);
-
     const dbUser = await prisma.user.findUnique({
       where: { id: BigInt(message.author.id) },
     });
@@ -62,6 +59,7 @@ module.exports = {
         5000
       );
     }
+    if (isPlotMode()) return submitPlotMessage(message, dbUser);
     if (dbUser.banned) {
       return rejectMessage(message, "Du bist vom Event ausgeschlossen.", 5000);
     }

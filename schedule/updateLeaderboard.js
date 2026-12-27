@@ -18,7 +18,7 @@ async function plotEmbed(prisma, users) {
     fields: users.length
       ? [{ name: "Beiträge", value: formatRanking(users, 0) }]
       : [],
-    footer: { text: "Reiche deine Builds mit /submit ein!" },
+    footer: { text: "Registrierung via /register, Einreichen via /submit" },
     thumbnail: process.env.EVENT_IMG ? { url: process.env.EVENT_IMG } : undefined,
   };
 }

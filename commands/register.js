@@ -1,7 +1,6 @@
 const { TYPES, logActivity } = require("../utils/activity.js");
 
 module.exports = {
-  modes: ["classic"],
   command: {
     name: "register",
     description: "Event-Registrierung",

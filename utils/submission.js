@@ -88,28 +88,7 @@ async function createSubmission({
   return { build, allUploaded };
 }
 
-// Plot mode has a single build team and no /register: members are added on their
-// first submission, with their Discord name in place of the Minecraft name
-async function getOrCreatePlotUser(prisma, discordUser) {
-  const id = BigInt(discordUser.id);
-  const existing = await prisma.user.findUnique({ where: { id } });
-  if (existing) return existing;
-
-  const name = discordUser.globalName || discordUser.username;
-  try {
-    return await prisma.user.create({ data: { id, minecraft_id: name } });
-  } catch {
-    // Name already taken (minecraft_id is unique) or created concurrently
-    return prisma.user.upsert({
-      where: { id },
-      update: {},
-      create: { id, minecraft_id: `${name} (${discordUser.id})` },
-    });
-  }
-}
-
 module.exports = {
   MAX_IMAGES,
   createSubmission,
-  getOrCreatePlotUser,
 };
